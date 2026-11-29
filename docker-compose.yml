@@ -1,9 +1,7 @@
 services:
   netmon:
-    # Kész image a GitHubról (automatikusan épül a main ágból) – nem kell semmit fordítani:
-    image: ghcr.io/emgeje/net-test:latest
-    # Ha inkább helyben fordítanád a letöltött forrásból, vedd ki a megjegyzést (és: docker compose up -d --build):
-    # build: .
+    # Helyi fordítás a klónozott forrásból. (Klónozás nélkül: docker-compose.git-build.yml)
+    build: .
     container_name: netmon
     restart: unless-stopped
     # Host hálózat: így a konténer a valódi routert látja átjárónak, és a mérés
