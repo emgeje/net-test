@@ -1,0 +1,27 @@
+services:
+  netmon:
+    build: .
+    container_name: netmon
+    restart: unless-stopped
+    # Host hálózat: így a konténer a valódi routert látja átjárónak, és a mérés
+    # nem megy át a Docker NAT-on. (Linuxon működik; Docker Desktopon lásd README.)
+    network_mode: host
+    volumes:
+      - ./data:/data
+    environment:
+      TZ: Europe/Budapest
+      PORT: "8080"
+      # Ping célok (vesszővel elválasztva). A routert automatikusan felismeri.
+      PING_TARGETS: "1.1.1.1,8.8.8.8,9.9.9.9"
+      # GATEWAY: "192.168.1.1"        # ha az automatikus felismerés nem jó
+      CHECK_INTERVAL: "10"             # mp, mérési ciklus
+      SPEEDTEST_INTERVAL_MIN: "60"     # automatikus sebességteszt (perc), 0 = csak kézi
+      # SPEEDTEST_SERVER_ID: ""        # fix Speedtest szerver (lásd README)
+      # Szerződés szerinti értékek (Mbps) – a jelentés ezekhez hasonlít:
+      SUBSCRIBED_DOWN_MBPS: "0"
+      SUBSCRIBED_UP_MBPS: "0"
+      MIN_DOWN_MBPS: "0"
+      MIN_UP_MBPS: "0"
+      LATENCY_WARN_MS: "100"
+      LOSS_WARN_PCT: "5"
+      # LOCATION_NAME: "Budapest, XY utca 1."

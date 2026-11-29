@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NetMon – kapcsolatfigyelő</title>
+<style>
+:root{
+  --bg:#f5f6f8; --card:#fff; --fg:#1b1f24; --muted:#636c76; --line:#e2e5e9;
+  --ok:#1a7f37; --warn:#b26b00; --bad:#cf222e; --accent:#0969da;
+  --ok-bg:#dafbe1; --warn-bg:#fff1d6; --bad-bg:#ffe5e5;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#0f1216; --card:#171b21; --fg:#e6e9ed; --muted:#8b949e; --line:#2a3038;
+    --ok:#3fb950; --warn:#d29922; --bad:#f85149; --accent:#58a6ff;
+    --ok-bg:#12321c; --warn-bg:#3a2b0a; --bad-bg:#3d1416; }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line);background:var(--card)}
+header h1{font-size:18px;margin:0}
+main{max-width:1280px;margin:0 auto;padding:16px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.card h2{font-size:15px;margin:0 0 10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.badge{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;font-weight:600}
+.badge::before{content:"";width:10px;height:10px;border-radius:50%;background:currentColor}
+.s-ok{color:var(--ok);background:var(--ok-bg)} .s-degraded{color:var(--warn);background:var(--warn-bg)}
+.s-down,.s-lan_down{color:var(--bad);background:var(--bad-bg)} .s-starting{color:var(--muted);background:var(--line)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+.tile{border:1px solid var(--line);border-radius:8px;padding:10px}
+.tile .k{color:var(--muted);font-size:12px} .tile .v{font-size:20px;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
+.tile .sub{color:var(--muted);font-size:12px}
+button,select,.btn{font:inherit;padding:7px 12px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;text-decoration:none;display:inline-block}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button:disabled{opacity:.6;cursor:wait}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chartbox{position:relative;height:300px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+td.wrap{white-space:normal}
+th{color:var(--muted);font-weight:600}
+.tablewrap{overflow-x:auto;max-height:360px;overflow-y:auto}
+#log{font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;height:320px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;white-space:pre-wrap;word-break:break-word}
+#log .WARNING{color:var(--warn)} #log .ERROR{color:var(--bad)} #log .t{color:var(--muted)}
+.muted{color:var(--muted)} .ok{color:var(--ok)} .bad{color:var(--bad)} .warn{color:var(--warn)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:900px){.two{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+    <h1>NetMon</h1>
+    <span id="state" class="badge s-starting">Betöltés…</span>
+    <span id="stateSince" class="muted"></span>
+  </div>
+  <div class="controls">
+    <button id="btnSpeed" class="primary">Sebességteszt most</button>
+    <select id="range" aria-label="Időszak">
+      <option value="1">1 óra</option>
+      <option value="6">6 óra</option>
+      <option value="24" selected>24 óra</option>
+      <option value="168">7 nap</option>
+      <option value="720">30 nap</option>
+    </select>
+    <a class="btn" id="lnkReport" href="/report?days=7" target="_blank">Jelentés a szolgáltatónak</a>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Jelenlegi állapot <span class="muted" id="lastCheck"></span></h2>
+    <div class="grid" id="now"></div>
+  </section>
+
+  <section class="card">
+    <h2>Összesítés a kiválasztott időszakra</h2>
+    <div class="grid" id="stats"></div>
+  </section>
+
+  <section class="card">
+    <h2>Válaszidő és csomagvesztés <span class="muted" style="font-weight:400;font-size:12px">piros sáv: kimaradás · narancs: romlott minőség</span></h2>
+    <div class="chartbox"><canvas id="chLat"></canvas></div>
+  </section>
+
+  <section class="card">
+    <h2>Sebességtesztek</h2>
+    <div class="chartbox" style="height:240px"><canvas id="chSpeed"></canvas></div>
+  </section>
+
+  <div class="two">
+    <section class="card">
+      <h2>Kimaradások, események <a class="btn" id="csvEvents" href="#">CSV</a></h2>
+      <div class="tablewrap"><table id="tblEvents"></table></div>
+    </section>
+    <section class="card">
+      <h2>Sebességteszt eredmények <a class="btn" id="csvSpeed" href="#">CSV</a></h2>
+      <div class="tablewrap"><table id="tblSpeed"></table></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Élő napló
+      <span class="controls">
+        <label class="muted"><input type="checkbox" id="autoscroll" checked> automatikus görgetés</label>
+        <a class="btn" id="csvLogs" href="#">Napló CSV</a>
+        <a class="btn" id="csvPings" href="#">Nyers mérések CSV</a>
+      </span>
+    </h2>
+    <div id="log"></div>
+  </section>
+</main>
+
+<script src="/static/chart.umd.min.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad = n => String(n).padStart(2, "0");
+function fmtTs(ts, withDate = true){ if(!ts) return ""; const d = new Date(ts*1000);
+  const t = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  return withDate ? `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${t}` : t; }
+function fmtDur(s){ if(s == null) return "–"; s = Math.round(s); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60;
+  return h ? `${h} ó ${m} p` : m ? `${m} p ${x} mp` : `${x} mp`; }
+const num = (v, d = 1) => v == null ? "–" : Number(v).toFixed(d);
+const EVENT = {down:"Internet-kimaradás", lan_down:"Router / helyi hiba", degraded:"Romlott minőség", ip_change:"IP-változás"};
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const COLORS = ["#0969da","#8250df","#1a7f37","#bf3989","#9a6700","#57606a"];
+
+let hours = Number(localStorage.getItem("range") || 24);
+try { $("#range").value = String(hours); } catch(e){}
+let status = null;
+
+function tile(k, v, sub = "", cls = ""){ return `<div class="tile"><div class="k">${k}</div><div class="v ${cls}">${v}</div><div class="sub">${sub}</div></div>`; }
+
+async function loadStatus(){
+  status = await (await fetch("/api/status")).json();
+  const el = $("#state");
+  el.className = "badge s-" + status.state; el.textContent = status.state_label;
+  $("#stateSince").textContent = status.state !== "starting" ? "óta: " + fmtTs(status.state_since) : "";
+  const L = status.last || {};
+  $("#lastCheck").textContent = L.ts ? "utolsó mérés: " + fmtTs(L.ts, false) : "";
+  let h = "";
+  for (const [t, r] of Object.entries(L.targets || {}))
+    h += tile("Ping " + esc(t), r.ok ? num(r.latency_ms) + " ms" : "nincs válasz",
+      `vesztés ${num(r.loss_pct,0)}%` + (r.jitter_ms != null ? ` · jitter ${num(r.jitter_ms)} ms` : ""), r.ok ? (r.loss_pct > 0 ? "warn" : "") : "bad");
+  if (L.gateway) h += tile("Router " + esc(status.gateway), L.gateway.ok ? num(L.gateway.latency_ms) + " ms" : "nincs válasz", `vesztés ${num(L.gateway.loss_pct,0)}%`, L.gateway.ok ? "" : "muted");
+  if (L.dns) h += tile("DNS", L.dns.ok ? num(L.dns.latency_ms,0) + " ms" : "hiba", esc(status.config.dns_test_host), L.dns.ok ? "" : "bad");
+  if (L.http) h += tile("HTTP", L.http.ok ? num(L.http.latency_ms,0) + " ms" : "hiba", "", L.http.ok ? "" : "bad");
+  const st = status.last_speedtest;
+  h += tile("Utolsó sebességteszt", st && st.ok ? `↓ ${num(st.download_mbps,0)} / ↑ ${num(st.upload_mbps,0)}` : (st ? "sikertelen" : "még nincs"),
+    st ? fmtTs(st.ts) + (st.ok ? " · Mbps" : "") : "");
+  h += tile("Publikus IP", esc(status.public_ip || "–"), esc(status.isp || ""));
+  $("#now").innerHTML = h;
+  const b = $("#btnSpeed");
+  b.disabled = status.speedtest_running || !status.speedtest_engine;
+  b.textContent = status.speedtest_running ? "Sebességteszt fut…" : (status.speedtest_engine ? "Sebességteszt most" : "Nincs speedtest program");
+}
+
+async function loadStats(){
+  const s = await (await fetch(`/api/stats?hours=${hours}`)).json();
+  const st = s.speedtest, c = status ? status.config : {};
+  let h = "";
+  h += tile("Rendelkezésre állás", num(s.isp_availability_pct, 3) + "%", `lefedettség ${num(s.coverage_pct,0)}%`, s.isp_availability_pct < 99.9 ? "bad" : "ok");
+  h += tile("Kimaradások", s.outages + " db", "összesen " + fmtDur(s.outage_seconds), s.outages ? "bad" : "");
+  h += tile("Leghosszabb kimaradás", fmtDur(s.longest_outage_seconds));
+  h += tile("Romlott időszakok", s.degraded + " db", "összesen " + fmtDur(s.degraded_seconds), s.degraded ? "warn" : "");
+  h += tile("IP-változás", s.ip_changes + " db", "újracsatlakozások", s.ip_changes ? "warn" : "");
+  if (s.lan_outages) h += tile("Router/helyi hiba", s.lan_outages + " db", fmtDur(s.lan_outage_seconds), "warn");
+  const inet = s.ping.filter(p => status && p.target !== status.gateway);
+  if (inet.length){
+    const avg = inet.reduce((a,p)=>a+(p.avg_ms||0),0)/inet.length, loss = inet.reduce((a,p)=>a+(p.loss||0),0)/inet.length;
+    h += tile("Átlagos ping", num(avg) + " ms", `csomagvesztés ${num(loss,2)}%`, loss > 1 ? "warn" : "");
+  }
+  let sub = `${st.n_ok || 0} sikeres mérés`;
+  if (c.min_down) sub += ` · min. alatt: ${st.below_min_down || 0}`;
+  h += tile("Átl. letöltés / feltöltés", `${num(st.avg_down,0)} / ${num(st.avg_up,0)}`, sub + " · Mbps");
+  h += tile("Leglassabb mérés", `↓ ${num(st.min_down,0)} / ↑ ${num(st.min_up,0)}`, c.subscribed_down ? `előfizetett: ${c.subscribed_down}/${c.subscribed_up}` : "Mbps",
+    c.min_down && st.min_down != null && st.min_down < c.min_down ? "bad" : "");
+  $("#stats").innerHTML = h;
+}
+
+// --- grafikonok ---
+const bandPlugin = {
+  id: "bands",
+  beforeDatasetsDraw(chart, _a, opts){
+    const ev = opts.events || []; if (!ev.length) return;
+    const {ctx, chartArea:a, scales:{x}} = chart;
+    ctx.save();
+    for (const e of ev){
+      const x0 = Math.max(a.left, x.getPixelForValue(e.ts_start*1000)), x1 = Math.min(a.right, x.getPixelForValue((e.ts_end || Date.now()/1000)*1000));
+      if (x1 < a.left || x0 > a.right) continue;
+      ctx.fillStyle = e.kind === "degraded" ? "rgba(210,153,34,.18)" : "rgba(207,34,46,.25)";
+      ctx.fillRect(x0, a.top, Math.max(2, x1 - x0), a.bottom - a.top);
+    }
+    ctx.restore();
+  }
+};
+Chart.register(bandPlugin);
+function timeTick(v){ const d = new Date(v); return hours > 24 ? `${pad(d.getMonth()+1)}.${pad(d.getDate())} ${pad(d.getHours())}:00` : `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function baseOpts(){
+  Chart.defaults.color = css("--muted"); Chart.defaults.borderColor = css("--line");
+  return { responsive:true, maintainAspectRatio:false, animation:false, interaction:{mode:"nearest", axis:"x", intersect:false},
+    scales:{ x:{type:"linear", ticks:{callback:timeTick, maxTicksLimit:10}} },
+    plugins:{ tooltip:{ callbacks:{ title: it => fmtTs(it[0].parsed.x/1000) } } } };
+}
+let chLat, chSpeed;
+async function loadCharts(){
+  const d = await (await fetch(`/api/series?hours=${hours}`)).json();
+  const xmin = d.since*1000, xmax = d.now*1000;
+  const ds = [];
+  let i = 0;
+  const lossAgg = {};
+  for (const [name, pts] of Object.entries(d.series)){
+    const col = name === "router" ? "#57606a" : COLORS[i++ % COLORS.length];
+    ds.push({label: name + " (ms)", data: pts.map(p => ({x:p[0]*1000, y:p[1]})), borderColor:col, backgroundColor:col,
+      borderWidth:1.5, pointRadius:0, spanGaps:false, yAxisID:"y", hidden: name === "router"});
+    if (name !== "router") for (const p of pts){ (lossAgg[p[0]] ||= []).push(p[3] || 0); }
+  }
+  ds.push({type:"bar", label:"csomagvesztés (%)", yAxisID:"y2", backgroundColor:"rgba(207,34,46,.55)",
+    data:Object.entries(lossAgg).map(([b,a]) => ({x:b*1000, y:a.reduce((s,v)=>s+v,0)/a.length})).filter(p=>p.y>0),
+    barThickness:3});
+  const o = baseOpts();
+  o.scales.x.min = xmin; o.scales.x.max = xmax;
+  o.scales.y = {title:{display:true,text:"ms"}, beginAtZero:true, suggestedMax:60};
+  o.scales.y2 = {position:"right", min:0, max:100, title:{display:true,text:"vesztés %"}, grid:{drawOnChartArea:false}};
+  o.plugins.bands = {events:d.events};
+  if (chLat) chLat.destroy();
+  chLat = new Chart($("#chLat"), {type:"line", data:{datasets:ds}, options:o});
+
+  const c = status ? status.config : {};
+  const sd = [
+    {label:"letöltés (Mbps)", data:d.speedtests.map(s=>({x:s.ts*1000,y:s.download_mbps})), borderColor:"#0969da", backgroundColor:"#0969da", pointRadius:3, borderWidth:1.5},
+    {label:"feltöltés (Mbps)", data:d.speedtests.map(s=>({x:s.ts*1000,y:s.upload_mbps})), borderColor:"#8250df", backgroundColor:"#8250df", pointRadius:3, borderWidth:1.5},
+  ];
+  const line = (label, y, col) => ({label, data:[{x:xmin,y},{x:xmax,y}], borderColor:col, borderDash:[6,4], pointRadius:0, borderWidth:1});
+  if (c.subscribed_down) sd.push(line("előfizetett ↓", c.subscribed_down, "#1a7f37"));
+  if (c.min_down) sd.push(line("minimum ↓", c.min_down, "#cf222e"));
+  if (c.min_up) sd.push(line("minimum ↑", c.min_up, "#bf3989"));
+  const o2 = baseOpts(); o2.scales.x.min = xmin; o2.scales.x.max = xmax; o2.scales.y = {beginAtZero:true, title:{display:true,text:"Mbps"}};
+  o2.plugins.bands = {events:d.events};
+  if (chSpeed) chSpeed.destroy();
+  chSpeed = new Chart($("#chSpeed"), {type:"line", data:{datasets:sd}, options:o2});
+}
+
+async function loadTables(){
+  const [ev, sp] = await Promise.all([
+    fetch(`/api/events?hours=${Math.max(hours,168)}`).then(r=>r.json()),
+    fetch(`/api/speedtests?hours=${Math.max(hours,168)}`).then(r=>r.json())]);
+  $("#tblEvents").innerHTML = "<tr><th>Kezdete</th><th>Időtartam</th><th>Típus</th><th>Részletek</th></tr>" +
+    (ev.map(e => `<tr><td>${fmtTs(e.ts_start)}</td><td>${e.kind==="ip_change" ? "–" : e.ts_end ? fmtDur(e.ts_end - e.ts_start) : "<b>folyamatban</b>"}</td>
+      <td class="${e.kind==="degraded"?"warn":e.kind==="ip_change"?"":"bad"}">${EVENT[e.kind]||e.kind}</td><td class="wrap">${esc(e.detail)}</td></tr>`).join("")
+     || "<tr><td colspan=4 class=muted>Nincs esemény (legalább az utolsó 7 napban).</td></tr>");
+  const c = status ? status.config : {};
+  $("#tblSpeed").innerHTML = "<tr><th>Időpont</th><th>↓ Mbps</th><th>↑ Mbps</th><th>Ping</th><th>Indítás</th><th>Szerver</th></tr>" +
+    (sp.map(s => s.ok ? `<tr><td>${s.result_url ? `<a href="${esc(s.result_url)}" target="_blank" rel="noopener">${fmtTs(s.ts)}</a>` : fmtTs(s.ts)}</td>
+      <td class="${c.min_down && s.download_mbps < c.min_down ? "bad" : ""}">${num(s.download_mbps)}</td>
+      <td class="${c.min_up && s.upload_mbps < c.min_up ? "bad" : ""}">${num(s.upload_mbps)}</td><td>${num(s.ping_ms)} ms</td><td>${esc(s.trigger)}</td><td class="wrap">${esc(s.server)}</td></tr>`
+      : `<tr><td>${fmtTs(s.ts)}</td><td colspan=5 class="bad wrap">Hiba: ${esc(s.error)}</td></tr>`).join("")
+     || "<tr><td colspan=6 class=muted>Még nem volt sebességteszt.</td></tr>");
+}
+
+function setLinks(){
+  const q = `?hours=${Math.max(hours,24)}`;
+  $("#csvEvents").href = "/export/events.csv" + q; $("#csvSpeed").href = "/export/speedtests.csv" + q;
+  $("#csvLogs").href = "/export/logs.csv" + q; $("#csvPings").href = "/export/pings.csv" + q;
+  $("#lnkReport").href = `/report?days=${Math.max(7, Math.round(hours/24))}`;
+}
+
+// --- élő napló ---
+const logEl = $("#log");
+function addLog(e){
+  const div = document.createElement("div");
+  div.className = e.level;
+  div.innerHTML = `<span class="t">${fmtTs(e.ts)}</span> ${esc(e.msg)}`;
+  logEl.appendChild(div);
+  while (logEl.childElementCount > 2000) logEl.firstChild.remove();
+  if ($("#autoscroll").checked) logEl.scrollTop = logEl.scrollHeight;
+}
+async function initLog(){
+  const rows = await (await fetch("/api/logs?limit=300")).json();
+  logEl.innerHTML = ""; rows.forEach(addLog);
+  const es = new EventSource("/api/stream");
+  es.onmessage = m => { const e = JSON.parse(m.data); addLog(e); if (/Sebességteszt|KIMARADÁS|helyreállt|Romlott|IP-cím/.test(e.msg)) refreshAll(); };
+}
+
+$("#btnSpeed").onclick = async () => {
+  $("#btnSpeed").disabled = true; $("#btnSpeed").textContent = "Sebességteszt fut…";
+  await fetch("/api/speedtest", {method:"POST"});
+};
+$("#range").onchange = e => { hours = Number(e.target.value); try{localStorage.setItem("range", hours);}catch(_){} setLinks(); refreshAll(); };
+
+let busy = false;
+async function refreshAll(){
+  if (busy) return; busy = true;
+  try { await loadStatus(); await Promise.all([loadStats(), loadCharts(), loadTables()]); }
+  catch(e){ console.error(e); }
+  finally { busy = false; }
+}
+setLinks(); refreshAll(); initLog();
+setInterval(loadStatus, 5000);
+setInterval(refreshAll, 60000);
+</script>
+</body>
+</html>
