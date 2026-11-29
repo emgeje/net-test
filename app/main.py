@@ -961,7 +961,9 @@ h1{{font-size:22px;margin:0 0 4px}} h2{{font-size:17px;margin:28px 0 8px;border-
 table{{border-collapse:collapse;width:100%;font-size:12.5px}} th,td{{border:1px solid #ccc;padding:4px 6px;text-align:left;vertical-align:top}}
 th{{background:#f2f2f2}} tr.down td{{background:#fde8e8}} tr.lan_down td{{background:#fff4e0}} tr.below td{{background:#fde8e8}}
 .kpi{{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}} .kpi div{{border:1px solid #ccc;border-radius:6px;padding:8px}}
-.kpi b{{display:block;font-size:20px}} .muted{{color:#555}} .no-print{{margin:12px 0}}
+.kpi b{{display:block;font-size:20px}}
+.tw{{overflow-x:auto;-webkit-overflow-scrolling:touch}}
+@media (max-width:600px){{body{{margin:12px auto;font-size:13px}} table{{font-size:11.5px}} th,td{{padding:3px 4px}} .kpi{{grid-template-columns:repeat(2,minmax(0,1fr))}} .kpi b{{font-size:17px}} h1{{font-size:19px}}}} .muted{{color:#555}} .no-print{{margin:12px 0}}
 @media print{{.no-print{{display:none}} body{{margin:0}} a{{color:#111}}}}
 </style></head><body>
 <div class="no-print"><button onclick="print()">Nyomtatás / mentés PDF-be</button>
@@ -998,20 +1000,20 @@ válaszol és a HTTP-lekérés is sikertelen, miközben a router elérhető (vag
 a sebességteszt alatti ping-értékek a minőségi statisztikából ki vannak zárva.</p>
 
 <h2>Napi bontás</h2>
-<table><tr><th>Nap</th><th>Kimaradás</th><th>Kiesett idő</th><th>Romlott idő</th><th>IP-váltás</th><th>Átl. ↓ Mbps</th><th>Min ↓ Mbps</th><th>Átl. ↑ Mbps</th><th>Lefedettség</th></tr>
-{''.join(day_rows) or '<tr><td colspan=9>nincs adat</td></tr>'}</table>
+<div class=tw><table><tr><th>Nap</th><th>Kimaradás</th><th>Kiesett idő</th><th>Romlott idő</th><th>IP-váltás</th><th>Átl. ↓ Mbps</th><th>Min ↓ Mbps</th><th>Átl. ↑ Mbps</th><th>Lefedettség</th></tr>
+{''.join(day_rows) or '<tr><td colspan=9>nincs adat</td></tr>'}</table></div>
 
 <h2>Ping-statisztika (célonként)</h2>
-<table><tr><th>Cél</th><th>Átl. válaszidő (ms)</th><th>Max (ms)</th><th>Jitter (ms)</th><th>Csomagvesztés</th><th>Mérések</th></tr>
-{ping_rows or '<tr><td colspan=6>nincs adat</td></tr>'}</table>
+<div class=tw><table><tr><th>Cél</th><th>Átl. válaszidő (ms)</th><th>Max (ms)</th><th>Jitter (ms)</th><th>Csomagvesztés</th><th>Mérések</th></tr>
+{ping_rows or '<tr><td colspan=6>nincs adat</td></tr>'}</table></div>
 
 <h2>Kimaradások és IP-változások ({len(evs)} db)</h2>
-<table><tr><th>Kezdete</th><th>Vége</th><th>Időtartam</th><th>Típus</th><th>Részletek</th></tr>
-{ev_rows or '<tr><td colspan=5>nem volt kimaradás</td></tr>'}</table>
+<div class=tw><table><tr><th>Kezdete</th><th>Vége</th><th>Időtartam</th><th>Típus</th><th>Részletek</th></tr>
+{ev_rows or '<tr><td colspan=5>nem volt kimaradás</td></tr>'}</table></div>
 
 <h2>Sebességtesztek ({len(sts)} db)</h2>
-<table><tr><th>Időpont</th><th>↓ Mbps</th><th>↑ Mbps</th><th>Ping (ms)</th><th>Szerver</th><th>Eredmény</th><th>Hiba</th></tr>
-{st_rows or '<tr><td colspan=7>nincs mérés</td></tr>'}</table>
+<div class=tw><table><tr><th>Időpont</th><th>↓ Mbps</th><th>↑ Mbps</th><th>Ping (ms)</th><th>Szerver</th><th>Eredmény</th><th>Hiba</th></tr>
+{st_rows or '<tr><td colspan=7>nincs mérés</td></tr>'}</table></div>
 <p class="muted">A részletes nyers adatok CSV-ben exportálhatók: /export/pings.csv, /export/events.csv, /export/speedtests.csv, /export/logs.csv</p>
 </body></html>"""
     return web.Response(text=body, content_type="text/html")

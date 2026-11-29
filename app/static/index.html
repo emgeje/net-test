@@ -17,9 +17,11 @@
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line);background:var(--card)}
+header{position:sticky;top:0;z-index:10;display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--card)}
+.hl{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;min-width:0}
 header h1{font-size:18px;margin:0}
-main{max-width:1280px;margin:0 auto;padding:16px;display:grid;gap:16px}
+main{max-width:1280px;margin:0 auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+main>*,.two>*{min-width:0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
 .card h2{font-size:15px;margin:0 0 10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .badge{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;font-weight:600}
@@ -27,8 +29,8 @@ main{max-width:1280px;margin:0 auto;padding:16px;display:grid;gap:16px}
 .s-ok{color:var(--ok);background:var(--ok-bg)} .s-degraded{color:var(--warn);background:var(--warn-bg)}
 .s-down,.s-lan_down{color:var(--bad);background:var(--bad-bg)} .s-starting{color:var(--muted);background:var(--line)}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
-.tile{border:1px solid var(--line);border-radius:8px;padding:10px}
-.tile .k{color:var(--muted);font-size:12px} .tile .v{font-size:20px;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
+.tile{border:1px solid var(--line);border-radius:8px;padding:10px;min-width:0}
+.tile .k{color:var(--muted);font-size:12px} .tile .v{font-size:20px;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .tile .sub{color:var(--muted);font-size:12px}
 button,select,.btn{font:inherit;padding:7px 12px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;text-decoration:none;display:inline-block}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -37,25 +39,49 @@ button:disabled{opacity:.6;cursor:wait}
 .chartbox{position:relative;height:300px}
 table{width:100%;border-collapse:collapse;font-size:13px}
 th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
-td.wrap{white-space:normal}
+td.wrap{white-space:normal;overflow-wrap:anywhere;min-width:90px}
+.short{display:none}
 th{color:var(--muted);font-weight:600}
 .tablewrap{overflow-x:auto;max-height:360px;overflow-y:auto}
 #log{font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;height:320px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;white-space:pre-wrap;word-break:break-word}
 #log .WARNING{color:var(--warn)} #log .ERROR{color:var(--bad)} #log .t{color:var(--muted)}
 .muted{color:var(--muted)} .ok{color:var(--ok)} .bad{color:var(--bad)} .warn{color:var(--warn)}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-@media (max-width:900px){.two{grid-template-columns:1fr}}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media (max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:600px){
+  header{padding:8px 12px;gap:8px}
+  header h1{font-size:16px}
+  .badge{padding:4px 10px;font-size:13px}
+  #stateSince{font-size:12px}
+  header .controls{width:100%;display:grid;grid-template-columns:1fr auto auto;gap:6px}
+  header .controls>*{padding:6px 10px}
+  .long{display:none} .short{display:inline !important}
+  main{padding:12px;gap:12px}
+  .card{padding:12px}
+  .card h2{font-size:14px}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .tile{padding:8px}
+  .tile .v{font-size:17px}
+  .chartbox{height:240px}
+  table{font-size:12px}
+  th,td{padding:5px 4px}
+  td.ts{white-space:nowrap}
+  .hide-m{display:none}
+  .tablewrap{max-height:none}
+  #log{height:260px;font-size:11px}
+  .legend-hint{display:block;font-size:11px}
+}
 </style>
 </head>
 <body>
 <header>
-  <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+  <div class="hl">
     <h1>NetMon</h1>
     <span id="state" class="badge s-starting">Betöltés…</span>
     <span id="stateSince" class="muted"></span>
   </div>
   <div class="controls">
-    <button id="btnSpeed" class="primary">Sebességteszt most</button>
+    <button id="btnSpeed" class="primary">Sebességteszt</button>
     <select id="range" aria-label="Időszak">
       <option value="1">1 óra</option>
       <option value="6">6 óra</option>
@@ -63,7 +89,7 @@ th{color:var(--muted);font-weight:600}
       <option value="168">7 nap</option>
       <option value="720">30 nap</option>
     </select>
-    <a class="btn" id="lnkReport" href="/report?days=7" target="_blank">Jelentés a szolgáltatónak</a>
+    <a class="btn" id="lnkReport" href="/report?days=7" target="_blank"><span class="long">Jelentés a szolgáltatónak</span><span class="short">Jelentés</span></a>
   </div>
 </header>
 
@@ -79,7 +105,7 @@ th{color:var(--muted);font-weight:600}
   </section>
 
   <section class="card">
-    <h2>Válaszidő és csomagvesztés <span class="muted" style="font-weight:400;font-size:12px">piros sáv: kimaradás · narancs: romlott minőség</span></h2>
+    <h2>Válaszidő és csomagvesztés <span class="muted legend-hint" style="font-weight:400;font-size:12px">piros sáv: kimaradás · narancs: romlott minőség</span></h2>
     <div class="chartbox"><canvas id="chLat"></canvas></div>
   </section>
 
@@ -121,6 +147,9 @@ function fmtTs(ts, withDate = true){ if(!ts) return ""; const d = new Date(ts*10
   return withDate ? `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${t}` : t; }
 function fmtDur(s){ if(s == null) return "–"; s = Math.round(s); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60;
   return h ? `${h} ó ${m} p` : m ? `${m} p ${x} mp` : `${x} mp`; }
+// táblázatokhoz: mobilon rövid (11.29. 13:39), egyébként teljes dátum
+function fmtTsT(ts){ if (!isMobile()) return fmtTs(ts); const d = new Date(ts*1000);
+  return `${pad(d.getMonth()+1)}.${pad(d.getDate())}. ${pad(d.getHours())}:${pad(d.getMinutes())}`; }
 const num = (v, d = 1) => v == null ? "–" : Number(v).toFixed(d);
 const EVENT = {down:"Internet-kimaradás", lan_down:"Router / helyi hiba", degraded:"Romlott minőség", ip_change:"IP-változás"};
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -153,7 +182,7 @@ async function loadStatus(){
   $("#now").innerHTML = h;
   const b = $("#btnSpeed");
   b.disabled = status.speedtest_running || !status.speedtest_engine;
-  b.textContent = status.speedtest_running ? "Sebességteszt fut…" : (status.speedtest_engine ? "Sebességteszt most" : "Nincs speedtest program");
+  b.textContent = status.speedtest_running ? "Sebességteszt fut…" : (status.speedtest_engine ? "Sebességteszt" : "Nincs speedtest program");
 }
 
 async function loadStats(){
@@ -196,11 +225,33 @@ const bandPlugin = {
   }
 };
 Chart.register(bandPlugin);
-function timeTick(v){ const d = new Date(v); return hours > 24 ? `${pad(d.getMonth()+1)}.${pad(d.getDate())} ${pad(d.getHours())}:00` : `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+const isMobile = () => matchMedia("(max-width:600px)").matches;
+function timeTick(v){ const d = new Date(v);
+  if (d.getHours() === 0 && d.getMinutes() === 0) return `${pad(d.getMonth()+1)}.${pad(d.getDate())}.`;
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+// kerek, helyi időhöz igazított osztások (pl. 15 percenként, 3 óránként, naponta)
+const STEPS = [5,10,15,30,60,120,180,360,720,1440,2880,10080].map(m => m*60000);
+function niceTicks(axis){
+  const max = isMobile() ? 5 : 9, span = axis.max - axis.min;
+  const step = STEPS.find(s => span / s <= max) || STEPS[STEPS.length-1];
+  const d = new Date(axis.min); d.setSeconds(0, 0);
+  if (step >= 86400000){ d.setHours(0, 0); } else if (step >= 3600000){ d.setMinutes(0); d.setHours(d.getHours() - d.getHours() % (step/3600000)); }
+  else { d.setMinutes(d.getMinutes() - d.getMinutes() % (step/60000)); }
+  const ticks = [];
+  for (let t = d.getTime(); t <= axis.max; ){
+    if (t >= axis.min) ticks.push({value:t});
+    const n = new Date(t);
+    if (step >= 86400000) n.setDate(n.getDate() + step/86400000); else n.setTime(t + step);  // téli/nyári időszámítás-biztos
+    t = n.getTime();
+  }
+  axis.ticks = ticks;
+}
 function baseOpts(){
   Chart.defaults.color = css("--muted"); Chart.defaults.borderColor = css("--line");
+  Chart.defaults.font.size = isMobile() ? 10 : 12;
+  Chart.defaults.plugins.legend.labels.boxWidth = isMobile() ? 12 : 40;
   return { responsive:true, maintainAspectRatio:false, animation:false, interaction:{mode:"nearest", axis:"x", intersect:false},
-    scales:{ x:{type:"linear", ticks:{callback:timeTick, maxTicksLimit:10}} },
+    scales:{ x:{type:"linear", afterBuildTicks:niceTicks, ticks:{callback:timeTick, autoSkip:false, maxRotation:0}} },
     plugins:{ tooltip:{ callbacks:{ title: it => fmtTs(it[0].parsed.x/1000) } } } };
 }
 let chLat, chSpeed;
@@ -221,8 +272,8 @@ async function loadCharts(){
     barThickness:3});
   const o = baseOpts();
   o.scales.x.min = xmin; o.scales.x.max = xmax;
-  o.scales.y = {title:{display:true,text:"ms"}, beginAtZero:true, suggestedMax:60};
-  o.scales.y2 = {position:"right", min:0, max:100, title:{display:true,text:"vesztés %"}, grid:{drawOnChartArea:false}};
+  o.scales.y = {title:{display:!isMobile(),text:"ms"}, beginAtZero:true, suggestedMax:60};
+  o.scales.y2 = {position:"right", min:0, max:100, title:{display:!isMobile(),text:"vesztés %"}, grid:{drawOnChartArea:false}};
   o.plugins.bands = {events:d.events};
   if (chLat) chLat.destroy();
   chLat = new Chart($("#chLat"), {type:"line", data:{datasets:ds}, options:o});
@@ -236,7 +287,7 @@ async function loadCharts(){
   if (c.subscribed_down) sd.push(line("előfizetett ↓", c.subscribed_down, "#1a7f37"));
   if (c.min_down) sd.push(line("minimum ↓", c.min_down, "#cf222e"));
   if (c.min_up) sd.push(line("minimum ↑", c.min_up, "#bf3989"));
-  const o2 = baseOpts(); o2.scales.x.min = xmin; o2.scales.x.max = xmax; o2.scales.y = {beginAtZero:true, title:{display:true,text:"Mbps"}};
+  const o2 = baseOpts(); o2.scales.x.min = xmin; o2.scales.x.max = xmax; o2.scales.y = {beginAtZero:true, title:{display:!isMobile(),text:"Mbps"}};
   o2.plugins.bands = {events:d.events};
   if (chSpeed) chSpeed.destroy();
   chSpeed = new Chart($("#chSpeed"), {type:"line", data:{datasets:sd}, options:o2});
@@ -247,15 +298,15 @@ async function loadTables(){
     fetch(`/api/events?hours=${Math.max(hours,168)}`).then(r=>r.json()),
     fetch(`/api/speedtests?hours=${Math.max(hours,168)}`).then(r=>r.json())]);
   $("#tblEvents").innerHTML = "<tr><th>Kezdete</th><th>Időtartam</th><th>Típus</th><th>Részletek</th></tr>" +
-    (ev.map(e => `<tr><td>${fmtTs(e.ts_start)}</td><td>${e.kind==="ip_change" ? "–" : e.ts_end ? fmtDur(e.ts_end - e.ts_start) : "<b>folyamatban</b>"}</td>
+    (ev.map(e => `<tr><td class="ts">${fmtTsT(e.ts_start)}</td><td>${e.kind==="ip_change" ? "–" : e.ts_end ? fmtDur(e.ts_end - e.ts_start) : "<b>folyamatban</b>"}</td>
       <td class="${e.kind==="degraded"?"warn":e.kind==="ip_change"?"":"bad"}">${EVENT[e.kind]||e.kind}</td><td class="wrap">${esc(e.detail)}</td></tr>`).join("")
      || "<tr><td colspan=4 class=muted>Nincs esemény (legalább az utolsó 7 napban).</td></tr>");
   const c = status ? status.config : {};
-  $("#tblSpeed").innerHTML = "<tr><th>Időpont</th><th>↓ Mbps</th><th>↑ Mbps</th><th>Ping</th><th>Indítás</th><th>Szerver</th></tr>" +
-    (sp.map(s => s.ok ? `<tr><td>${s.result_url ? `<a href="${esc(s.result_url)}" target="_blank" rel="noopener">${fmtTs(s.ts)}</a>` : fmtTs(s.ts)}</td>
+  $("#tblSpeed").innerHTML = "<tr><th>Időpont</th><th>↓ Mbps</th><th>↑ Mbps</th><th>Ping</th><th class=hide-m>Indítás</th><th class=hide-m>Szerver</th></tr>" +
+    (sp.map(s => s.ok ? `<tr><td class="ts">${s.result_url ? `<a href="${esc(s.result_url)}" target="_blank" rel="noopener">${fmtTsT(s.ts)}</a>` : fmtTsT(s.ts)}</td>
       <td class="${c.min_down && s.download_mbps < c.min_down ? "bad" : ""}">${num(s.download_mbps)}</td>
-      <td class="${c.min_up && s.upload_mbps < c.min_up ? "bad" : ""}">${num(s.upload_mbps)}</td><td>${num(s.ping_ms)} ms</td><td>${esc(s.trigger)}</td><td class="wrap">${esc(s.server)}</td></tr>`
-      : `<tr><td>${fmtTs(s.ts)}</td><td colspan=5 class="bad wrap">Hiba: ${esc(s.error)}</td></tr>`).join("")
+      <td class="${c.min_up && s.upload_mbps < c.min_up ? "bad" : ""}">${num(s.upload_mbps)}</td><td>${num(s.ping_ms)} ms</td><td class=hide-m>${esc(s.trigger)}</td><td class="wrap hide-m">${esc(s.server)}</td></tr>`
+      : `<tr><td class="ts">${fmtTsT(s.ts)}</td><td colspan=5 class="bad wrap">Hiba: ${esc(s.error)}</td></tr>`).join("")
      || "<tr><td colspan=6 class=muted>Még nem volt sebességteszt.</td></tr>");
 }
 
@@ -299,6 +350,7 @@ async function refreshAll(){
 setLinks(); refreshAll(); initLog();
 setInterval(loadStatus, 5000);
 setInterval(refreshAll, 60000);
+matchMedia("(max-width:600px)").addEventListener("change", () => { loadCharts().catch(console.error); loadTables().catch(console.error); });
 </script>
 </body>
 </html>
