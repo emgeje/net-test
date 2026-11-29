@@ -20,7 +20,11 @@ RUN set -e; \
 
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Ha nincs előre fordított csomag (pl. 32 bites ARM), ideiglenesen fordítót telepítünk.
+RUN pip install --no-cache-dir --only-binary=aiohttp,multidict,yarl,frozenlist,propcache -r requirements.txt \
+ || ( apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev \
+      && pip install --no-cache-dir -r requirements.txt \
+      && apt-get purge -y gcc libc6-dev && apt-get autoremove -y && rm -rf /var/lib/apt/lists/* )
 COPY app/ /app/
 
 ENV TZ=Europe/Budapest \

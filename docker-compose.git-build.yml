@@ -1,0 +1,22 @@
+# Alternatíva: a Docker közvetlenül a GitHubról tölti le a forrást és helyben fordítja.
+# Használat:  docker compose -f docker-compose.git-build.yml up -d --build
+# Frissítés:  ugyanez a parancs újra (a main ág legfrissebb állapotát fordítja).
+services:
+  netmon:
+    build: https://github.com/emgeje/net-test.git#main
+    image: netmon:local
+    container_name: netmon
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./data:/data
+    environment:
+      TZ: Europe/Budapest
+      WEB_USER: ${WEB_USER:-admin}
+      WEB_PASSWORD: ${WEB_PASSWORD:?Állítsd be a WEB_PASSWORD-öt a .env fájlban}
+      SPEEDTEST_INTERVAL_MIN: "60"
+      SUBSCRIBED_DOWN_MBPS: "0"
+      SUBSCRIBED_UP_MBPS: "0"
+      MIN_DOWN_MBPS: "0"
+      MIN_UP_MBPS: "0"
+      # a többi beállítás: lásd docker-compose.yml és README

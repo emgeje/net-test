@@ -24,10 +24,39 @@ A sebességteszt alatt mért (természetesen megemelkedett) pingeket nem számol
 
 ## Indítás
 
+### A) Leggyorsabb: kész image, git nélkül
+
+A GitHub minden `main`-re töltött változás után automatikusan megépíti az image-et
+(`ghcr.io/emgeje/net-test:latest`, PC/NAS: amd64, Raspberry Pi: arm64 és arm/v7).
+
 ```bash
-git clone <ez a repó> netmon && cd netmon
+mkdir netmon && cd netmon
+curl -fsSLO https://raw.githubusercontent.com/emgeje/net-test/main/docker-compose.yml
+curl -fsSL -o .env https://raw.githubusercontent.com/emgeje/net-test/main/.env.example
+nano .env                 # írd át a jelszót
+nano docker-compose.yml   # előfizetett / minimális sebességek
+docker compose up -d
+```
+
+Frissítés: `docker compose pull && docker compose up -d`
+
+**Portainer / Synology / CasaOS:** a `docker-compose.yml` tartalmát másold be „Stack”-ként, a `WEB_PASSWORD`-öt
+pedig add meg a stack környezeti változói között.
+
+### B) Fordítás közvetlenül a GitHubról
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/emgeje/net-test/main/docker-compose.git-build.yml
+echo "WEB_PASSWORD=sajat-jelszo" > .env
+docker compose -f docker-compose.git-build.yml up -d --build
+```
+
+### C) Klónozás és helyi fordítás
+
+```bash
+git clone https://github.com/emgeje/net-test.git netmon && cd netmon
 cp .env.example .env      # és írd át benne a jelszót!
-# állítsd be a docker-compose.yml-ben az előfizetésed sebességeit (lásd lent)
+# a docker-compose.yml-ben cseréld az "image:" sort "build: ." -ra
 docker compose up -d --build
 ```
 
