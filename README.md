@@ -45,11 +45,19 @@ pedig add meg a stack környezeti változói között.
 
 ### B) Fordítás közvetlenül a GitHubról
 
+Ugyanaz a teljes beállításlista, mint a `docker-compose.yml`-ben, csak az image-et a gépeden fordítja le
+a GitHubon lévő forrásból (klónozni nem kell).
+
 ```bash
+mkdir netmon && cd netmon
 curl -fsSLO https://raw.githubusercontent.com/emgeje/net-test/main/docker-compose.git-build.yml
-echo "WEB_PASSWORD=sajat-jelszo" > .env
+curl -fsSL -o .env https://raw.githubusercontent.com/emgeje/net-test/main/.env.example
+nano .env                           # jelszó
+nano docker-compose.git-build.yml   # előfizetett / minimális sebességek stb.
 docker compose -f docker-compose.git-build.yml up -d --build
 ```
+
+Frissítés a legújabb verzióra: ugyanez az utolsó parancs újra.
 
 ### C) Klónozás és helyi fordítás
 
