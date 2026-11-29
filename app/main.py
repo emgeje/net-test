@@ -6,6 +6,9 @@ mindent SQLite-ba + szöveges naplóba ment. Webes felületet ad hozzá.
 """
 
 import asyncio
+import base64
+import binascii
+import hmac
 import csv
 import html
 import io
@@ -69,6 +72,9 @@ LOSS_WARN_PCT = env_float("LOSS_WARN_PCT", 5)
 DEGRADED_AFTER = max(1, env_int("DEGRADED_AFTER", 3))
 RETENTION_DAYS = env_int("RETENTION_DAYS", 365)
 LOCATION_NAME = env_str("LOCATION_NAME", "")
+# Webes jelszóvédelem (HTTP Basic Auth). Üres jelszó = nincs védelem.
+WEB_USER = env_str("WEB_USER", "admin")
+WEB_PASSWORD = os.environ.get("WEB_PASSWORD", "")
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 DB_PATH = os.path.join(DATA_DIR, "netmon.db")
@@ -1024,6 +1030,34 @@ async def healthz(request):
     return web.json_response({"ok": bool(fresh)}, status=200 if fresh else 503)
 
 
+AUTH_FREE = {"/healthz"}  # a Docker healthcheck jelszó nélkül éri el
+
+
+def check_auth(header):
+    if not header or not header.startswith("Basic "):
+        return False
+    try:
+        user, _, pw = base64.b64decode(header[6:]).decode("utf-8").partition(":")
+    except (binascii.Error, UnicodeDecodeError):
+        return False
+    # konstans idejű összehasonlítás
+    ok_user = hmac.compare_digest(user.encode(), WEB_USER.encode())
+    ok_pw = hmac.compare_digest(pw.encode(), WEB_PASSWORD.encode())
+    return ok_user and ok_pw
+
+
+@web.middleware
+async def auth_middleware(request, handler):
+    if WEB_PASSWORD and request.path not in AUTH_FREE:
+        if not check_auth(request.headers.get("Authorization")):
+            if request.headers.get("Authorization"):
+                log.warning("Sikertelen bejelentkezési kísérlet innen: %s", request.remote)
+                await asyncio.sleep(1)  # lassítja a jelszópróbálgatást
+            return web.Response(status=401, text="Bejelentkezés szükséges",
+                                headers={"WWW-Authenticate": 'Basic realm="NetMon", charset="UTF-8"'})
+    return await handler(request)
+
+
 async def on_startup(app):
     await app["monitor"].start()
 
@@ -1035,8 +1069,12 @@ async def on_cleanup(app):
 def main():
     mon = Monitor()
     setup_logging(mon)
-    app = web.Application()
+    app = web.Application(middlewares=[auth_middleware])
     app["monitor"] = mon
+    if WEB_PASSWORD:
+        log.info("Webes jelszóvédelem bekapcsolva (felhasználó: %s).", WEB_USER)
+    else:
+        log.warning("A webes felület JELSZÓ NÉLKÜL érhető el (WEB_PASSWORD nincs beállítva).")
     app.add_routes(routes)
     app.router.add_static("/static", STATIC_DIR)
     app.on_startup.append(on_startup)

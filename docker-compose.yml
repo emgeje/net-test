@@ -11,6 +11,9 @@ services:
     environment:
       TZ: Europe/Budapest
       PORT: "8080"
+      # Jelszóvédelem: a .env fájlból jön (lásd .env.example). Nélküle nem indul el.
+      WEB_USER: ${WEB_USER:-admin}
+      WEB_PASSWORD: ${WEB_PASSWORD:?Állítsd be a WEB_PASSWORD-öt a .env fájlban (lásd .env.example)}
       # Ping célok (vesszővel elválasztva). A routert automatikusan felismeri.
       PING_TARGETS: "1.1.1.1,8.8.8.8,9.9.9.9"
       # GATEWAY: "192.168.1.1"        # ha az automatikus felismerés nem jó

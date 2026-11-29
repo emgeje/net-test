@@ -26,11 +26,12 @@ A sebességteszt alatt mért (természetesen megemelkedett) pingeket nem számol
 
 ```bash
 git clone <ez a repó> netmon && cd netmon
+cp .env.example .env      # és írd át benne a jelszót!
 # állítsd be a docker-compose.yml-ben az előfizetésed sebességeit (lásd lent)
 docker compose up -d --build
 ```
 
-Felület: **http://<a-gép-IP-címe>:8080**
+Felület: **http://<a-gép-IP-címe>:8080** – a böngésző felhasználónevet és jelszót kér (a `.env` fájlban megadottakat).
 
 - **Sebességteszt most** gomb – kézi indítás
 - időszak-választó (1 óra … 30 nap), grafikon a pingről/csomagvesztésről (piros sáv = kimaradás, narancs = romlott minőség)
@@ -61,6 +62,7 @@ Minden adat a `./data` mappába kerül:
 | `RETENTION_DAYS` | 365 | ennyi napig őrzi a nyers méréseket |
 | `LOCATION_NAME` | – | a jelentés fejlécébe (pl. cím) |
 | `PORT` | 8080 | webes port |
+| `WEB_USER` / `WEB_PASSWORD` | admin / – | belépési adatok (a `.env` fájlban); a compose jelszó nélkül nem indul |
 
 ## Tippek, hogy a mérés bizonyító erejű legyen
 
@@ -79,12 +81,15 @@ Minden adat a `./data` mappába kerül:
    az erős bizonyíték.
 6. **Panasz menete:** először írásban a szolgáltatónál (kérj hibajegy-számot), csatold a PDF jelentést és a CSV-ket.
    Ha nem orvosolják, következhet az NMHH / a békéltető testület.
-7. Ne tedd ki a felületet az internetre (nincs jelszóvédelem) – csak otthoni hálózaton használd.
+7. **Jelszóvédelem:** a felület HTTP Basic Auth-tal védett, a sikertelen belépéseket naplózza. Mivel sima HTTP-n megy,
+   otthoni hálózaton ez bőven elég, de az internetre közvetlenül ne tedd ki; ha kívülről is el akarod érni, használj
+   VPN-t (pl. WireGuard, Tailscale) vagy HTTPS-es reverse proxyt. A jelszót később a `.env` átírása után
+   `docker compose up -d` paranccsal érvényesítheted.
 
 ## Fejlesztés helyben (Docker nélkül)
 
 ```bash
 pip install -r requirements.txt
-DATA_DIR=./data python app/main.py
+DATA_DIR=./data WEB_PASSWORD=titok python app/main.py   # WEB_PASSWORD nélkül jelszó sem kell
 ```
 (Kell hozzá a `ping` parancs; a sebességteszthez a `speedtest-cli` vagy az Ookla CLI `speedtest-ookla` néven.)
