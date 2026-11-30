@@ -177,7 +177,8 @@ async function loadStatus(){
   if (L.http) h += tile("HTTP", L.http.ok ? num(L.http.latency_ms,0) + " ms" : "hiba", "", L.http.ok ? "" : "bad");
   const st = status.last_speedtest;
   h += tile("Utolsó sebességteszt", st && st.ok ? `↓ ${num(st.download_mbps,0)} / ↑ ${num(st.upload_mbps,0)}` : (st ? "sikertelen" : "még nincs"),
-    st ? fmtTs(st.ts) + (st.ok ? " · Mbps" : "") : "");
+    (st ? fmtTs(st.ts) + (st.ok ? " · Mbps" : "") : "") +
+    (status.ookla_blocked_until ? `<br><span class="warn">Ookla korlát – szünet ${fmtTs(status.ookla_blocked_until, false)}-ig</span>` : ""));
   h += tile("Publikus IP", esc(status.public_ip || "–"), esc(status.isp || ""));
   $("#now").innerHTML = h;
   const b = $("#btnSpeed");

@@ -6,6 +6,7 @@ mindent SQLite-ba + szöveges naplóba ment. Webes felületet ad hozzá.
 """
 
 import asyncio
+import random
 import base64
 import binascii
 import hmac
@@ -63,6 +64,10 @@ SPEEDTEST_ENGINE = env_str("SPEEDTEST_ENGINE", "auto")  # auto | ookla | speedte
 OOKLA_BIN = env_str("OOKLA_BIN", "speedtest-ookla")
 SPEEDTEST_SERVER_ID = env_str("SPEEDTEST_SERVER_ID", "")
 SPEEDTEST_AFTER_OUTAGE = env_int("SPEEDTEST_AFTER_OUTAGE", 1)
+# Automatikus (ütemezett + kimaradás utáni) tesztek között legalább ennyi perc teljen el.
+SPEEDTEST_MIN_GAP_MIN = env_int("SPEEDTEST_MIN_GAP_MIN", 30)
+# Ookla "Too many requests" tiltás után ennyi percig szünetel az Ookla (ismétlődésnél duplázódik, max. 24 óra).
+SPEEDTEST_LIMIT_COOLDOWN_MIN = env_int("SPEEDTEST_LIMIT_COOLDOWN_MIN", 120)
 SUBSCRIBED_DOWN = env_float("SUBSCRIBED_DOWN_MBPS", 0)
 SUBSCRIBED_UP = env_float("SUBSCRIBED_UP_MBPS", 0)
 MIN_DOWN = env_float("MIN_DOWN_MBPS", 0)
@@ -495,7 +500,7 @@ class Monitor:
             if old in ("down", "lan_down"):
                 log.warning("Kapcsolat helyreállt (%s tartott: %s).", STATE_LABELS[old].lower(), dur)
                 if SPEEDTEST_AFTER_OUTAGE and ts - old_since >= 60:
-                    asyncio.get_running_loop().call_later(30, lambda: asyncio.ensure_future(self.run_speedtest("kimaradás után")))
+                    asyncio.get_running_loop().call_later(30, lambda: asyncio.ensure_future(self.speedtest_after_outage()))
             elif old == "degraded":
                 log.info("Kapcsolat minősége helyreállt (romlott volt: %s).", dur)
             else:
@@ -530,7 +535,15 @@ class Monitor:
             log.info("Publikus IP-cím: %s (%s)", ip, source)
 
     # ---- sebességteszt ----
-    def speedtest_engine(self):
+    def ookla_blocked_until(self):
+        return float(self.db.kv_get("ookla_blocked_until", "0") or 0)
+
+    def speedtest_engine(self, for_run=False):
+        if for_run and self.ookla_blocked_until() > time.time() and SPEEDTEST_ENGINE != "ookla":
+            # Ookla tiltás alatt: tartalék motor, ha van
+            return "speedtest-cli" if shutil.which("speedtest-cli") else "ookla-blocked"
+        if for_run and self.ookla_blocked_until() > time.time():
+            return "ookla-blocked"
         ookla = shutil.which(OOKLA_BIN)
         cli = shutil.which("speedtest-cli")
         if SPEEDTEST_ENGINE == "ookla":
@@ -546,16 +559,30 @@ class Monitor:
     async def speedtest_loop(self):
         if SPEEDTEST_INTERVAL_MIN <= 0:
             return
+        if SPEEDTEST_INTERVAL_MIN < 30:
+            log.warning("SPEEDTEST_INTERVAL_MIN=%d perc nagyon sűrű – az Ookla ilyenkor ideiglenesen letilthat "
+                        "(\"Too many requests\"). Javasolt: 60 perc vagy több.", SPEEDTEST_INTERVAL_MIN)
         await asyncio.sleep(90)
+        # kis véletlen eltolás, hogy ne mindig ugyanabban a percben fusson
+        jitter = random.uniform(-0.1, 0.1) * SPEEDTEST_INTERVAL_MIN * 60
         while True:
             last = self.db.one("SELECT MAX(ts) AS t FROM speedtests WHERE trigger='ütemezett'")
-            due = ((last or {}).get("t") or 0) + SPEEDTEST_INTERVAL_MIN * 60
-            if time.time() >= due:
-                if self.state in ("down", "lan_down"):
-                    await asyncio.sleep(60)
-                    continue
+            due = ((last or {}).get("t") or 0) + SPEEDTEST_INTERVAL_MIN * 60 + jitter
+            if time.time() >= due and self.state not in ("down", "lan_down") and self.auto_gap_ok():
                 await self.run_speedtest("ütemezett")
+                jitter = random.uniform(-0.1, 0.1) * SPEEDTEST_INTERVAL_MIN * 60
             await asyncio.sleep(30)
+
+    def auto_gap_ok(self):
+        """Volt-e az utóbbi SPEEDTEST_MIN_GAP_MIN percben (bármilyen) sebességteszt?"""
+        last = self.db.one("SELECT MAX(ts) AS t FROM speedtests")
+        return time.time() - ((last or {}).get("t") or 0) >= SPEEDTEST_MIN_GAP_MIN * 60
+
+    async def speedtest_after_outage(self):
+        if self.auto_gap_ok():
+            await self.run_speedtest("kimaradás után")
+        else:
+            log.info("Kimaradás utáni sebességteszt kihagyva (az utóbbi %d percben már volt mérés).", SPEEDTEST_MIN_GAP_MIN)
 
     def start_speedtest(self, trigger):
         if self.speedtest_running:
@@ -568,7 +595,7 @@ class Monitor:
             return
         async with self.speedtest_lock:
             self.speedtest_running = True
-            engine = self.speedtest_engine()
+            engine = self.speedtest_engine(for_run=True)
             ts = time.time()
             row = {"ts": ts, "ok": 0, "trigger": trigger, "engine": engine}
             log.info("Sebességteszt indul (%s, %s)…", trigger, engine or "nincs program")
@@ -580,7 +607,8 @@ class Monitor:
                     rc, out, err = await run_cmd(args, timeout=180)
                     data = self._last_json(out)
                     if not data or data.get("type") != "result":
-                        raise RuntimeError((err or out).strip()[-300:] or f"kilépési kód {rc}")
+                        msg = data.get("message") if data and data.get("message") else (err or out).strip()[-300:]
+                        raise RuntimeError(msg or f"kilépési kód {rc}")
                     srv = data.get("server", {})
                     row.update(
                         ok=1,
@@ -619,6 +647,9 @@ class Monitor:
                         external_ip=cl.get("ip"),
                         result_url=data.get("share"),
                     )
+                elif engine == "ookla-blocked":
+                    raise RuntimeError("Ookla ideiglenesen letiltott (túl sok kérés) eddig: "
+                                       + fmt_ts(self.ookla_blocked_until()) + " – a teszt kimarad")
                 else:
                     raise RuntimeError("nincs telepítve sebességteszt-program")
             except asyncio.TimeoutError:
@@ -627,6 +658,20 @@ class Monitor:
                 row["error"] = str(e)[:500]
             finally:
                 self.speedtest_running = False
+
+            err_text = (row.get("error") or "").lower()
+            if engine == "ookla" and ("limit reached" in err_text or "too many requests" in err_text):
+                strikes = int(self.db.kv_get("ookla_strikes", "0") or 0) + 1
+                cooldown = min(SPEEDTEST_LIMIT_COOLDOWN_MIN * 2 ** (strikes - 1), 24 * 60)
+                until = time.time() + cooldown * 60
+                self.db.kv_set("ookla_strikes", str(strikes))
+                self.db.kv_set("ookla_blocked_until", str(until))
+                row["error"] = f"Ookla korlát: túl sok teszt rövid idő alatt. Szünet {fmt_ts(until)}-ig. (Ookla: {row['error'][:160]})"
+                log.warning("Az Ookla túl sok kérés miatt ideiglenesen letiltotta a tesztet. Az Ookla-tesztek %s-ig "
+                            "szünetelnek%s. Érdemes ritkítani (SPEEDTEST_INTERVAL_MIN ≥ 60).", fmt_ts(until),
+                            ", addig a speedtest-cli fut helyette" if shutil.which("speedtest-cli") and SPEEDTEST_ENGINE != "ookla" else "")
+            elif engine == "ookla" and row["ok"]:
+                self.db.kv_set("ookla_strikes", "0")
 
             cols = ["ts", "ok", "trigger", "engine", "download_mbps", "upload_mbps", "ping_ms", "jitter_ms",
                     "packet_loss", "server", "isp", "external_ip", "result_url", "error"]
@@ -720,7 +765,8 @@ class Monitor:
             "now": time.time(), "state": self.state, "state_label": STATE_LABELS.get(self.state, self.state),
             "state_since": self.state_since, "last": self.last, "gateway": self.gateway,
             "public_ip": self.public_ip, "isp": self.isp, "speedtest_running": self.speedtest_running,
-            "speedtest_engine": self.speedtest_engine(), "last_speedtest": lst, "started": self.started,
+            "speedtest_engine": self.speedtest_engine(), "last_speedtest": lst,
+            "ookla_blocked_until": self.ookla_blocked_until() if self.ookla_blocked_until() > time.time() else None, "started": self.started,
             "config": config_dict(),
         }
 
@@ -729,7 +775,7 @@ def config_dict():
     return {
         "targets": PING_TARGETS, "gateway_env": GATEWAY_ENV or None, "check_interval": CHECK_INTERVAL,
         "ping_count": PING_COUNT, "dns_test_host": DNS_TEST_HOST, "http_test_url": HTTP_TEST_URL,
-        "speedtest_interval_min": SPEEDTEST_INTERVAL_MIN, "speedtest_server_id": SPEEDTEST_SERVER_ID or None,
+        "speedtest_interval_min": SPEEDTEST_INTERVAL_MIN, "speedtest_min_gap_min": SPEEDTEST_MIN_GAP_MIN, "speedtest_server_id": SPEEDTEST_SERVER_ID or None,
         "subscribed_down": SUBSCRIBED_DOWN, "subscribed_up": SUBSCRIBED_UP, "min_down": MIN_DOWN, "min_up": MIN_UP,
         "latency_warn_ms": LATENCY_WARN_MS, "loss_warn_pct": LOSS_WARN_PCT, "location": LOCATION_NAME,
     }

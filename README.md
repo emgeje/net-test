@@ -74,12 +74,24 @@ Minden adat a `./data` mappába kerül:
 | `SPEEDTEST_SERVER_ID` | – | fix Speedtest szerver ID (összehasonlíthatóbb mérések; listázás: `docker exec netmon speedtest-ookla -L --accept-license --accept-gdpr`) |
 | `SPEEDTEST_ENGINE` | auto | `ookla` / `speedtest-cli` |
 | `SPEEDTEST_AFTER_OUTAGE` | 1 | kimaradás után automatikus sebességteszt |
+| `SPEEDTEST_MIN_GAP_MIN` | 30 | automatikus tesztek között legalább ennyi perc (a kézi gombra nem vonatkozik) |
+| `SPEEDTEST_LIMIT_COOLDOWN_MIN` | 120 | Ookla „Too many requests” után ennyi percig szünetel (ismétlődésnél duplázódik, max. 24 óra) |
 | `LATENCY_WARN_MS` / `LOSS_WARN_PCT` | 100 / 5 | „romlott” küszöbök |
 | `DEGRADED_AFTER` | 3 | ennyi egymást követő rossz ciklus kell a „romlott” állapothoz |
 | `RETENTION_DAYS` | 365 | ennyi napig őrzi a nyers méréseket |
 | `LOCATION_NAME` | – | a jelentés fejlécébe (pl. cím) |
 | `PORT` | 8080 | webes port |
 | `WEB_USER` / `WEB_PASSWORD` | admin / – | belépési adatok (a `.env` fájlban); a compose jelszó nélkül nem indul |
+
+## Milyen sűrűn lehet sebességtesztet futtatni?
+
+Az Ookla Speedtest CLI ingyenes, személyes használatra szól, és nem közli pontosan, mennyi tesztet enged.
+Ha túl sűrűn fut, ideiglenesen letiltja a gépet („Limit reached: Too many requests received”).
+Ajánlott: **60 percenként** (alapérték), ez naponta 24 mérés, panaszhoz bőven elég. 10–15 perc már tiltást okozhat.
+
+Ha mégis tiltást kap, a NetMon magától kivár (alapból 2 óra, ismétlődésnél hosszabb), addig a tartalék
+`speedtest-cli`-vel mér, a mérések között pedig mindig hagy legalább 30 percet (a kézi gombot ez nem korlátozza).
+A folyamatos ping ettől független, az mindig fut – a kimaradásokat az rögzíti, nem a sebességteszt.
 
 ## Tippek, hogy a mérés bizonyító erejű legyen
 
